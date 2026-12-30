@@ -310,4 +310,57 @@ for (const months of [12, 24, 36]) {
   assert.equal(phase1.cashImpact, null)
 }
 
+// Combined Custom 12-month case from the Phase 2 executive report
+const combined = {
+  ...base,
+  contractors: true,
+  contractorSpend: 40000,
+  reducibleFtes: 2,
+  contractorMonthlyCost: 20000,
+  contractorStart: 4,
+  hiring: true,
+  plannedHires: 3,
+  hireAnnualCost: 180000,
+  hireStart: 7
+}
+const combo = forecast(combined, 12)
+assert.equal(combo.cost, 90000)
+nearly(combo.fte, 3.5625)
+assert.equal(combo.cashSavings, 360000)
+assert.equal(combo.avoidedCosts, 180000)
+assert.equal(combo.netCashImpact, 270000)
+assert.equal(combo.cashRoi, 300)
+assert.equal(combo.cashPayback, 5)
+assert.equal(combo.allocation.warning, true)
+assert.equal(combo.allocation.firstAffectedMonth, 7)
+assert.equal(combo.allocation.peakFteShortfall, 1)
+assert.equal(combo.allocation.contractorShortfallFteMonths, 0)
+assert.equal(combo.allocation.affectedBenefit, 'avoided hiring')
+assert.equal(combo.allocation.requestedCashSavings, 360000)
+assert.equal(combo.allocation.feasibleCashSavings, 360000)
+assert.equal(combo.allocation.requestedAvoidedCosts, 270000)
+assert.equal(combo.allocation.feasibleAvoidedCosts, 180000)
+assert.equal(combo.series[4].usable, 3)
+assert.equal(combo.series[4].contractorAllocated, 2)
+assert.equal(combo.series[4].contractorSavings, 40000)
+assert.equal(combo.series[6].hiresCovered, 0)
+assert.equal(combo.series[7].usable, 4.5)
+assert.equal(combo.series[7].contractorAllocated, 2)
+assert.equal(combo.series[7].hiresCovered, 2)
+assert.equal(combo.series[7].hireShortfall, 1)
+assert.equal(combo.series[7].unallocated, 0.5)
+assert.ok(combo.cashRoi === (combo.cashSavings - combo.cost) / combo.cost * 100)
+assert.notEqual(combo.cashRoi, (combo.cashSavings + combo.avoidedCosts - combo.cost) / combo.cost * 100)
+
+const feasiblePlan = forecast({...combined, plannedHires: 2}, 12)
+assert.equal(feasiblePlan.allocation.warning, false)
+assert.equal(feasiblePlan.cashSavings, 360000)
+assert.equal(feasiblePlan.avoidedCosts, 180000)
+assert.equal(feasiblePlan.cashRoi, 300)
+
+const combo36 = forecast(combined, 36)
+assert.equal(combo36.cashSavings, 40000 * 33)
+assert.equal(combo36.series[7].hiresCovered, 2)
+assert.ok(combo36.avoidedCosts < combo36.allocation.requestedAvoidedCosts)
+
 console.log('All model tests passed')

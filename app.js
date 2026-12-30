@@ -169,73 +169,281 @@ $('pin').onclick=()=>{
 }
 $('clearPin').onclick=()=>{ pinned = null; render() }
 
-function recommendedStep(f, inputs){
-  if (f.allocation.warning) return 'Reduce the realization plan or raise usable recovered capacity. The current plan exceeds capacity in at least one month, so part of the claimed cash or hiring benefit is unsupported.'
-  if (!f.cashSavingsModelled && !f.hiringModelled) return 'Keep treating the result as capacity only. Specify a contractor reduction or hiring plan, with finance evidence, before using this as a cash business case.'
-  if (f.cashSavingsModelled && f.cashRoi !== null && f.cashRoi < 0) return 'Do not treat this as a cash-positive case. Recheck contractor spend, start month, capture, and cash investment with finance before any commitment.'
-  if (f.cashSavingsModelled && f.cashRoi === 0) return 'Projected contractor savings only match cash investment over this horizon. Validate the contractor baseline and timing before relying on a break-even cash result.'
-  if (f.hiringModelled && !f.cashSavingsModelled) return 'Hiring avoidance is not cash received. Confirm the hiring plan and start dates with finance, and model contractor or other cash savings separately if a cash ROI is required.'
-  return 'Validate contractor spend, hiring plans, and measured adoption with finance and engineering leads before treating these projections as a commitment.'
+function nearlyEqual(a, b){
+  return Math.abs(a - b) <= 1e-9
 }
-
-function downsideNote(sens, f){
-  const worst = sens.reduce((best, row) => row.downside.net < best.net ? {label:row.label, net:row.downside.net, input:row.downside.input} : best, {label:sens[0].label, net:sens[0].downside.net, input:sens[0].downside.input})
-  let text = `The weakest one-factor downside is ${worst.label} at ${worst.input}, with projected net capacity value ${usd(worst.net)}.`
-  if (f.cashSavingsModelled) {
-    const cashWorst = sens.reduce((best, row) => {
-      const roi = row.downside.cashRoi
-      if (roi === null) return best
-      return !best || roi < best.roi ? {label:row.label, roi, input:row.downside.input} : best
-    }, null)
-    if (cashWorst) text += ` The weakest projected cash ROI in that strip is ${signedPct(cashWorst.roi)} when ${cashWorst.label} is ${cashWorst.input}.`
+function formatInput(key, value){
+  if (key === 'price') return usd(value)
+  if (key === 'adoption' || key === 'gain' || key === 'capture') return value + '%'
+  return String(value)
+}
+function sensitivityView(sens, f){
+  const cash = f.cashSavingsModelled
+  const metric = cash ? 'Cash ROI' : 'Net capacity value'
+  const unit = cash ? '%' : 'USD'
+  const read = pack => cash ? pack.cashRoi : pack.net
+  const format = value => {
+    if (cash) return value === null ? 'N/A' : signedPct(value)
+    return usd(value)
   }
-  return text
+  const worse = row => {
+    const low = read(row.downside)
+    const high = read(row.upside)
+    if (low === null && high === null) return {value:null, input:row.downside.input}
+    if (high === null || (low !== null && low <= high + 1e-12)) return {value:low, input:row.downside.input}
+    return {value:high, input:row.upside.input}
+  }
+  const rows = sens.map(row => {
+    const pick = worse(row)
+    return {
+      key: row.key,
+      label: row.label,
+      low: row.downside.input,
+      base: row.base.input,
+      high: row.upside.input,
+      down: pick.value,
+      downInput: pick.input,
+      mid: read(row.base),
+      up: read(row.upside),
+      lowValue: read(row.downside),
+      highValue: read(row.upside)
+    }
+  })
+  const ranked = rows.slice().sort((a, b) => {
+    if (a.down === null && b.down === null) return 0
+    if (a.down === null) return 1
+    if (b.down === null) return -1
+    return a.down - b.down || a.label.localeCompare(b.label)
+  })
+  const worst = ranked[0]
+  const ties = worst && worst.down !== null
+    ? ranked.filter(row => row.down !== null && nearlyEqual(row.down, worst.down))
+    : []
+  const flat = ranked.every(row => row.mid === null || (
+    (row.lowValue === null || nearlyEqual(row.lowValue, row.mid)) &&
+    (row.highValue === null || nearlyEqual(row.highValue, row.mid))
+  ))
+  const values = ranked.flatMap(row => [row.down, row.mid, row.lowValue, row.highValue]).filter(v => v !== null)
+  const min = Math.min(0, ...values)
+  const max = Math.max(0, ...values, 1)
+  return {cash, metric, unit, format, ranked, ties, flat, min, max, worst}
 }
-
+function sensitivityNote(view, f){
+  if (view.flat) {
+    return `The ±20% strip is flat: every listed input leaves ${view.metric} unchanged at ${view.format(view.ranked[0].mid)}.`
+  }
+  const names = view.ties.map(row => `${row.label} at ${formatInput(row.key, row.downInput)}`).join('; ')
+  const tieText = view.ties.length > 1 ? `Tied downside: ${names}.` : `Main downside: ${names}.`
+  const move = view.worst.mid !== null && nearlyEqual(view.worst.down, view.worst.mid)
+    ? ` That result matches the base ${view.metric} of ${view.format(view.worst.mid)}.`
+    : ` Worse ${view.metric} is ${view.format(view.worst.down)} versus base ${view.format(view.worst.mid)}.`
+  return `${tieText}${move}`
+}
+function capacityAction(f, inputs){
+  if (!f.allocation.warning) {
+    if (!f.cashSavingsModelled && !f.hiringModelled) return 'Keep this as a capacity case until a contractor or hiring plan is specified with finance evidence.'
+    if (f.cashSavingsModelled && f.cashRoi !== null && f.cashRoi < 0) return 'Do not treat this as cash-positive. Recheck contractor spend, start month, capture and cash investment with finance.'
+    if (f.cashSavingsModelled && f.cashRoi === 0) return 'Projected contractor savings only match cash investment. Validate the contractor baseline and timing before relying on cash break-even.'
+    if (f.hiringModelled && !f.cashSavingsModelled) return 'Hiring avoidance is not cash received. Confirm the hiring plan with finance, and model contractor savings if a cash ROI is required.'
+    return 'Validate contractor spend, hiring plans and measured adoption with finance and engineering leads before treating these projections as a commitment.'
+  }
+  const month = f.allocation.firstAffectedMonth
+  const peak = fte(f.allocation.peakFteShortfall)
+  const row = f.series[month]
+  if (f.allocation.affectedBenefit === 'avoided hiring') {
+    return `In month ${month}, ${row.hiresCovered} of ${inputs.plannedHires} planned hires are fully covered after contractors. Reduce planned hires to ${row.hiresCovered}, delay the hiring start, or raise usable capacity. Peak shortfall is ${peak} FTE.`
+  }
+  if (f.allocation.affectedBenefit === 'contractor savings') {
+    return `In month ${month}, usable capacity covers ${fte(row.contractorAllocated)} of the requested contractor FTEs. Lower reducible contractor FTEs or monthly spend, delay the contractor start, or raise usable capacity. Peak shortfall is ${peak} FTE.`
+  }
+  return `In month ${month}, usable capacity cannot cover the requested contractor reduction and hiring plan. Cut the combined claim, delay a start month, or raise usable capacity. Peak shortfall is ${peak} FTE.`
+}
+function recommendedStep(f, inputs){
+  return capacityAction(f, inputs)
+}
+function capacityStatus(f, inputs){
+  if (!f.cashSavingsModelled && !f.hiringModelled) {
+    return {
+      kind: 'idle',
+      symbol: '○',
+      title: 'No realization plan',
+      detail: 'Usable recovered capacity is unallocated. Cash savings, cash ROI and cash payback are not estimated.'
+    }
+  }
+  if (!f.allocation.warning) {
+    return {
+      kind: 'ok',
+      symbol: '✓',
+      title: 'Capacity covers the requested plan',
+      detail: 'Each month’s usable FTEs cover the requested contractor reduction and whole avoided hires. Headline benefits match the feasible projection.'
+    }
+  }
+  const requestedCash = f.cashSavingsModelled ? usd(f.allocation.requestedCashSavings) : 'not estimated'
+  const feasibleCash = f.cashSavingsModelled ? usd(f.cashSavings) : 'not estimated'
+  const requestedAvoid = f.hiringModelled ? usd(f.allocation.requestedAvoidedCosts) : 'not estimated'
+  const feasibleAvoid = f.hiringModelled ? usd(f.avoidedCosts) : 'not estimated'
+  return {
+    kind: 'warn',
+    symbol: '⚠',
+    title: `Capacity constrained from month ${f.allocation.firstAffectedMonth}`,
+    detail: `Peak shortfall ${fte(f.allocation.peakFteShortfall)} FTE. Affected benefit: ${f.allocation.affectedBenefit}. Requested: cash ${requestedCash}, hiring ${requestedAvoid}. Feasible headline: cash ${feasibleCash}, hiring ${feasibleAvoid}. ${capacityAction(f, inputs)}`
+  }
+}
+function reportHeadline(f){
+  if (!f.cashSavingsModelled && !f.hiringModelled) {
+    return `Hold cash decisions: impact is not estimated over ${months} months`
+  }
+  if (f.cashSavingsModelled && f.cashRoi !== null && f.cashRoi < 0) {
+    return `Do not proceed on cash: projected net cash impact is ${usd(f.netCashImpact)}`
+  }
+  if (f.allocation.warning && f.cashSavingsModelled) {
+    return `Cash case is supportable at ${usd(f.netCashImpact)} net; part of the requested plan is not feasible`
+  }
+  if (f.allocation.warning) {
+    return `Hiring avoidance is only partly feasible; cash ROI is not estimated`
+  }
+  if (f.cashSavingsModelled && f.cashRoi === 0) {
+    return `Cash savings match investment: net cash impact is ${usd(f.netCashImpact)}`
+  }
+  if (f.cashSavingsModelled) {
+    return `Projected cash case: ${usd(f.netCashImpact)} net impact and ${f.cost ? signedPct(f.cashRoi) : 'N/A'} cash ROI`
+  }
+  return `Hiring avoidance is feasible; cash ROI remains not estimated`
+}
+function decisionPoints(f, inputs, view){
+  const decision = !f.cashSavingsModelled
+    ? `Decision: treat this ${months}-month case as capacity only. Cash investment is ${usd(f.cost)}; cash impact stays not estimated.`
+    : f.cashRoi !== null && f.cashRoi < 0
+      ? `Decision: the cash case does not recover the ${usd(f.cost)} investment. Net cash impact is ${usd(f.netCashImpact)}.`
+      : `Decision: feasible contractor savings of ${usd(f.cashSavings)} produce ${usd(f.netCashImpact)} net cash impact and ${f.cost ? signedPct(f.cashRoi) : 'N/A'} cash ROI. Avoided hiring and capacity value stay outside that ROI.`
+  const risk = f.allocation.warning
+    ? `Key risk: from month ${f.allocation.firstAffectedMonth}, peak shortfall is ${fte(f.allocation.peakFteShortfall)} FTE and the affected benefit is ${f.allocation.affectedBenefit}. Headline figures already use the feasible allocation.`
+    : `Key risk: ${sensitivityNote(view, f)}`
+  const action = `Recommended action: ${capacityAction(f, inputs)}`
+  return [decision, risk, action]
+}
 function executiveSummary(f, inputs, sens){
-  const name = scenarioName()
-  const cashLine = f.cashSavingsModelled
-    ? `Projected cash savings are ${usd(f.cashSavings)}, net cash impact is ${usd(f.netCashImpact)}, and cash ROI is ${f.cost ? signedPct(f.cashRoi) : 'N/A'}. Cash payback is ${cashPaybackText(f, months).toLowerCase()}.`
-    : 'Cash savings, cash ROI and cash payback are not estimated because contractor reduction has not been modelled.'
-  const avoidLine = f.hiringModelled
-    ? `Projected avoided hiring cost is ${usd(f.avoidedCosts)}. This is cost avoidance, not cash received, and it is excluded from cash ROI.`
-    : 'Avoided future hiring cost is not estimated because no hiring plan is modelled.'
-  const pinLine = pinned
-    ? (() => {
-        const p = forecast(pinned.inputs, months)
-        return `Pinned ${pinned.name} for the same horizon shows net capacity value ${usd(p.net)} and capacity return ${p.roi===null?'N/A':signedPct(p.roi)}. ${p.cashSavingsModelled ? 'Pinned projected cash ROI is '+(p.cost?signedPct(p.cashRoi):'N/A')+'.' : 'Pinned cash impact remains not estimated.'}`
-      })()
-    : ''
-  return `This ${months}-month projection for the ${name} scenario uses a cash investment of ${usd(f.cost)} and recovers an average of ${fte(f.fte)} usable FTE. Priced usable capacity is ${usd(f.value)}; net capacity value is ${usd(f.net)}. ${cashLine} ${avoidLine} Key assumptions: ${inputs.team} engineers, ${inputs.adoption}% adoption, ${inputs.gain}% of total working time saved, ${inputs.capture}% of saved time put to use, licence ${usd(inputs.price)} per seat, and fully loaded cost ${usd(inputs.salary)}. ${downsideNote(sens, f)} Recommended next step: ${recommendedStep(f, inputs)} ${pinLine}`.trim()
+  const view = sensitivityView(sens, f)
+  return decisionPoints(f, inputs, view).join(' ')
 }
-
+function lineChart({title, seriesA, seriesB, labelA, labelB, markerMonth, markerLabel, months}){
+  const W = 720, H = 168, L = 62, R = 188, T = 16, B = 28
+  const innerW = W - L - R, innerH = H - T - B
+  const maxVal = Math.max(1, ...seriesA, ...seriesB)
+  const step = 10 ** Math.floor(Math.log10(maxVal / 3 || 1))
+  const top = Math.max(step, Math.ceil(maxVal / 3 / step) * step * 3)
+  const x = i => L + innerW * i / months
+  const y = n => T + innerH - innerH * n / top
+  const pts = series => series.map((n, i) => x(i) + ',' + y(n)).join(' ')
+  let svg = `<svg class="report-chart" role="img" aria-label="${title}" viewBox="0 0 ${W} ${H}" width="100%" height="168">`
+  svg += `<text x="${L}" y="12" font-size="11" font-weight="700" fill="#122033">${title}</text>`
+  for (let i = 0; i <= 3; i++) {
+    const n = top * i / 3
+    svg += `<path d="M${L} ${y(n)} H${L + innerW}" stroke="#c5ced9" stroke-dasharray="3 3"/>`
+  }
+  const ticks = months <= 12 ? [0, 3, 6, 9, 12].filter(m => m <= months) : [0, Math.round(months/3), Math.round(2*months/3), months]
+  ticks.forEach(m => {
+    svg += `<text x="${x(m)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#122033">${m ? 'M' + m : 'Start'}</text>`
+  })
+  if (markerMonth) {
+    svg += `<path d="M${x(markerMonth)} ${T} V${T + innerH}" stroke="#122033" stroke-dasharray="2 3"/>`
+    svg += `<text x="${Math.min(x(markerMonth) + 4, L + innerW - 8)}" y="${T + 12}" font-size="10" fill="#122033">${markerLabel}</text>`
+  }
+  svg += `<polyline points="${pts(seriesB)}" fill="none" stroke="#122033" stroke-width="2" stroke-dasharray="5 3"/>`
+  svg += `<polyline points="${pts(seriesA)}" fill="none" stroke="#0f766e" stroke-width="2.4"/>`
+  const last = months
+  svg += `<text x="${L + innerW + 8}" y="${y(seriesA[last]) + 4}" font-size="10" fill="#0f766e">${labelA} ${usd(seriesA[last])}</text>`
+  svg += `<text x="${L + innerW + 8}" y="${y(seriesB[last]) + 16}" font-size="10" fill="#122033">${labelB} ${usd(seriesB[last])}</text>`
+  for (let i = 0; i <= 3; i++) {
+    const n = top * i / 3
+    svg += `<text x="${L - 6}" y="${y(n) + 3}" text-anchor="end" font-size="10" fill="#122033">${short(n)}</text>`
+  }
+  svg += `</svg>`
+  return svg
+}
+function reportChart(f){
+  if (f.cashSavingsModelled) {
+    return lineChart({
+      title: 'Cumulative cash investment vs projected cash savings (USD)',
+      seriesA: f.series.map(d => d.cumContractorSavings),
+      seriesB: f.series.map(d => d.cost),
+      labelA: 'Cash savings',
+      labelB: 'Cash investment',
+      markerMonth: f.cashPayback,
+      markerLabel: f.cashPayback ? 'Cash payback M' + f.cashPayback : '',
+      months
+    })
+  }
+  return `<p class="note">Cash plan: Not estimated. Chart shows capacity value, not cash savings.</p>` + lineChart({
+    title: 'Cumulative cash investment vs priced usable capacity (USD)',
+    seriesA: f.series.map(d => d.value),
+    seriesB: f.series.map(d => d.cost),
+    labelA: 'Capacity value',
+    labelB: 'Cash investment',
+    markerMonth: f.payback,
+    markerLabel: f.payback ? 'Capacity break-even M' + f.payback : '',
+    months
+  })
+}
+function sensitivityChart(view){
+  const rows = view.ranked
+  const rowH = 22
+  const W = 720, L = 168, R = 132, T = 18
+  const H = T + rows.length * rowH + 4
+  const innerW = W - L - R
+  const span = Math.max(1e-9, view.max - view.min)
+  const x = v => L + innerW * ((v === null ? view.min : v) - view.min) / span
+  let svg = `<svg class="report-chart" role="img" aria-label="${view.metric} sensitivity" viewBox="0 0 ${W} ${H}" width="100%" height="${H}">`
+  svg += `<text x="0" y="12" font-size="11" font-weight="700" fill="#122033">${view.metric}: worse of low/high, ranked (${view.unit})</text>`
+  rows.forEach((row, i) => {
+    const y = T + i * rowH
+    const tied = view.ties.length > 1 && row.down !== null && view.worst.down !== null && nearlyEqual(row.down, view.worst.down)
+    svg += `<text x="0" y="${y + 14}" font-size="10" fill="#122033">${i + 1}. ${row.label}${tied ? ' · tie' : ''}</text>`
+    svg += `<text x="${L}" y="${y + 9}" font-size="9" fill="#3d4a5c">Low ${formatInput(row.key, row.low)} · Base ${formatInput(row.key, row.base)} · High ${formatInput(row.key, row.high)}</text>`
+    if (row.down !== null) {
+      const x0 = x(Math.min(0, row.down))
+      const x1 = x(Math.max(0, row.down))
+      svg += `<rect x="${x0}" y="${y + 11}" width="${Math.max(2, x1 - x0)}" height="7" fill="#0f766e"/>`
+    }
+    svg += `<text x="${W - 4}" y="${y + 16}" text-anchor="end" font-size="10" fill="#122033">${view.format(row.down)}</text>`
+  })
+  svg += `</svg>`
+  return svg
+}
 function fillReport(f, inputs, sens){
   const date = new Date().toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'})
-  const rows = sens.map(row => `<tr><th>${row.label}</th><td>${row.downside.input}</td><td>${usd(row.downside.net)}</td><td>${row.base.input}</td><td>${usd(row.base.net)}</td><td>${row.upside.input}</td><td>${usd(row.upside.net)}</td></tr>`).join('')
-  $('report').innerHTML = `<h1>ImpactLab executive report</h1>
-    <div class="meta"><span>Scenario: ${scenarioName()}</span><span>Date: ${date}</span><span>Currency: USD</span><span>Horizon: ${months} months</span></div>
-    <div class="grid4">
-      <div class="box">Cash investment<strong>${usd(f.cost)}</strong></div>
-      <div class="box">Usable recovered FTE<strong>${fte(f.fte)}</strong></div>
-      <div class="box">Projected cash savings<strong>${cashText(f.cashSavings, f.cashSavingsModelled)}</strong></div>
-      <div class="box">Avoided hiring cost<strong>${f.hiringModelled ? usd(f.avoidedCosts) : 'Not estimated'}</strong></div>
+  const view = sensitivityView(sens, f)
+  const status = capacityStatus(f, inputs)
+  const points = decisionPoints(f, inputs, view)
+  const pin = pinned ? forecast(pinned.inputs, months) : null
+  const cashBridge = f.cashSavingsModelled
+    ? `<div class="bridge"><span>Gross contractor savings <b>${usd(f.cashSavings)}</b></span><span>− Cash investment <b>${usd(f.cost)}</b></span><span>= Net cash impact <b>${usd(f.netCashImpact)}</b></span><span>Cash ROI <b>${f.cost ? signedPct(f.cashRoi) : 'N/A'}</b> · avoided hiring and capacity value excluded</span></div>`
+    : `<div class="bridge"><span>Cash savings, net cash impact, cash ROI and cash payback: <b>Not estimated</b></span><span>Cash investment <b>${usd(f.cost)}</b> is still shown.</span></div>`
+  $('report').innerHTML = `<div class="rpt-head">
+      <div><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><path fill="#0f766e" d="M0 28 9 9h6L6 28zm10 0L22 3h6L16 28zm10 0 7-15 4 8-3 7z"/></svg><strong>ImpactLab</strong></div>
+      <div class="fiction">Fictional demo data</div>
     </div>
-    <h2>Capacity and cash</h2>
-    <table><tbody>
-      <tr><th>Net capacity value</th><td>${usd(f.net)}</td><th>Capacity return</th><td>${f.roi===null?'N/A':signedPct(f.roi)}</td></tr>
-      <tr><th>Capacity break-even</th><td>${paybackText(f, months)}</td><th>Cash ROI</th><td>${roiText(f.cashRoi, f.cashSavingsModelled, f.cost)}</td></tr>
-      <tr><th>Net cash impact</th><td>${f.cashSavingsModelled ? usd(f.netCashImpact) : 'Not estimated'}</td><th>Cash payback</th><td>${cashPaybackText(f, months)}</td></tr>
-      <tr><th>Setup / extra onboarding</th><td>${usd(f.investment.setup)} / ${usd(f.investment.onboardExtra)}</td><th>Licences / usage</th><td>${usd(f.investment.licences)} / ${usd(f.investment.usage)}</td></tr>
-    </tbody></table>
-    <h2>Key assumptions</h2>
-    <p>${inputs.team} engineers · fully loaded cost ${usd(inputs.salary)} · adoption ${inputs.adoption}% · ramp ${inputs.ramp} months · working time saved ${inputs.gain}% of total working time · capture ${inputs.capture}% · training ${inputs.trainingFteMonths} FTE-months · extra rework ${inputs.rework}% · usage ${usd(inputs.usage)} / month. Contractor plan: ${inputs.contractors ? 'modelled from month '+inputs.contractorStart : 'not modelled'}. Hiring plan: ${inputs.hiring ? inputs.plannedHires+' hires from month '+inputs.hireStart : 'not modelled'}.</p>
-    ${pinned ? `<h2>Pinned comparison</h2><p>${pinned.name}: net capacity value ${usd(forecast(pinned.inputs, months).net)}, capacity return ${forecast(pinned.inputs, months).roi===null?'N/A':signedPct(forecast(pinned.inputs, months).roi)}.</p>` : ''}
-    <h2>One-factor sensitivity (±20%, actual inputs shown)</h2>
-    <table><thead><tr><th>Input</th><th>Down</th><th>Net capacity</th><th>Base</th><th>Net capacity</th><th>Up</th><th>Net capacity</th></tr></thead><tbody>${rows}</tbody></table>
-    <h2>Executive summary</h2>
-    <p>${executiveSummary(f, inputs, sens)}</p>
-    <h2>Limitations</h2>
-    <p class="limit">Fictional demo data. Capacity value is priced fully loaded time, not payroll savings. Cash savings appear only for a modelled contractor plan and are capped by contractor spend. Avoided hiring is cost avoidance. Unallocated capacity is not cash. No discounting, tax, inflation or revenue. Projections are not booked savings. Allocation priority: contractor reduction first, then fully covered hires.</p>`
+    <h1>${reportHeadline(f)}</h1>
+    <div class="meta"><span>Scenario: ${scenarioName()}</span><span>Date: ${date}</span><span>Currency: USD</span><span>Horizon: ${months} months</span></div>
+    <div class="status ${status.kind}"><b>${status.symbol} ${status.title}</b><span>${status.detail}</span></div>
+    <div class="kpis">
+      <div><span>Cash investment</span><strong>${usd(f.cost)}</strong></div>
+      <div><span>Projected net cash impact</span><strong>${f.cashSavingsModelled ? usd(f.netCashImpact) : 'Not estimated'}</strong></div>
+      <div><span>Cash ROI</span><strong>${roiText(f.cashRoi, f.cashSavingsModelled, f.cost)}</strong></div>
+      <div><span>Cash payback</span><strong>${f.cashSavingsModelled ? (f.cost === 0 ? 'N/A' : (f.cashPayback ? 'Month '+f.cashPayback : 'Not reached')) : 'Not estimated'}</strong></div>
+    </div>
+    ${cashBridge}
+    <div class="split">
+      <div><h2>Recovered capacity</h2><p>Usable FTE <b>${fte(f.fte)}</b> avg · <b>${fte(f.runRateFte)}</b> run-rate · value <b>${usd(f.value)}</b></p><p>Net capacity <b>${usd(f.net)}</b> · return <b>${f.roi===null?'N/A':signedPct(f.roi)}</b> · break-even <b>${f.payback ? 'M'+f.payback : (f.cost===0?'No cost':'Not reached')}</b></p></div>
+      <div><h2>Avoided hiring</h2><p>${f.hiringModelled ? `Feasible <b>${usd(f.avoidedCosts)}</b> · requested <b>${usd(f.allocation.requestedAvoidedCosts)}</b>` : '<b>Not estimated</b>'}</p><p>${f.hiringModelled ? 'Fully covered hires only. Excluded from cash ROI.' : 'No hiring plan is modelled. Excluded from cash ROI.'}</p></div>
+    </div>
+    ${reportChart(f)}
+    ${sensitivityChart(view)}
+    <p class="note">${sensitivityNote(view, f)}</p>
+    <ol class="points">${points.map(item => `<li>${item}</li>`).join('')}</ol>
+    <p class="assume"><b>Assumptions.</b> ${inputs.team} engineers, fully loaded cost ${usd(inputs.salary)}, adoption ${inputs.adoption}%, ramp ${inputs.ramp} months, working time saved ${inputs.gain}% of total working time, capture ${inputs.capture}%, training ${inputs.trainingFteMonths} FTE-months, extra rework ${inputs.rework}%, usage ${usd(inputs.usage)} / month. Contractor plan: ${inputs.contractors ? 'spend '+usd(inputs.contractorSpend)+', '+inputs.reducibleFtes+' reducible FTE at '+usd(inputs.contractorMonthlyCost)+' from month '+inputs.contractorStart : 'not modelled'}. Hiring plan: ${inputs.hiring ? inputs.plannedHires+' hires at '+usd(inputs.hireAnnualCost)+' from month '+inputs.hireStart : 'not modelled'}.</p>
+    ${pin ? `<p class="assume"><b>Pinned comparison.</b> ${pinned.name}: net capacity ${usd(pin.net)}, capacity return ${pin.roi===null?'N/A':signedPct(pin.roi)}, cash ROI ${roiText(pin.cashRoi, pin.cashSavingsModelled, pin.cost)}, cash impact ${pin.cashSavingsModelled ? usd(pin.netCashImpact) : 'Not estimated'}.</p>` : ''}
+    <p class="limit"><b>Limitations.</b> Capacity value is priced fully loaded time, not payroll savings. Cash savings appear only for a modelled contractor plan and follow the feasible allocation, capped by contractor spend. Avoided hiring is cost avoidance. Unallocated capacity is not cash. No discounting, tax, inflation or revenue. Projections are not booked savings.</p>`
 }
 
 function render(){
@@ -265,8 +473,9 @@ function render(){
     ? `Projected cash savings are modelled from the contractor plan. Capacity value remains priced engineering time, not payroll savings. Cash payback is separate from capacity break-even. Avoided hiring is reported as cost avoidance.`
     : `Cash impact is <b>Not estimated</b>. Recovered capacity is priced engineering time, not financial savings or payroll savings. Break-even is a capacity crossover within the chosen horizon, not cash payback.`
   if (f.allocation.warning) {
+    const status = capacityStatus(f, inputs)
     $('warning').hidden = false
-    $('warning').textContent = `Realization plan exceeds usable capacity in ${f.allocation.monthsExceedingCapacity} month(s). Allocation priority: ${f.allocation.priority}. Contractor shortfall ${monthsLabel(f.allocation.contractorShortfallFteMonths)} FTE-months; hire shortfall up to ${f.allocation.maxHireShortfall} hire(s) in a month. Unallocated capacity is not counted as cash.`
+    $('warning').textContent = `${status.symbol} ${status.title}. ${status.detail}`
   } else {
     $('warning').hidden = true
     $('warning').textContent = ''
