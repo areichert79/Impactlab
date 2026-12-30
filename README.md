@@ -10,9 +10,9 @@ The older Expected capture-10% example is only barely negative at 12 months (−
 1. Start on Expected, 12 months. Point out that cash savings, cash ROI and cash payback read **Not estimated**, while cash investment is $90,000.
 2. Open **Cash realization plan** and enable contractor reduction. The fictional plan is $40,000 monthly spend, 2 reducible FTEs, $20,000 monthly cash cost per FTE, from month 4. Projected cash savings now appear, still separate from capacity value.
 3. Enable avoided hiring: 3 planned hires at $180,000 incremental cash cost from month 7. Avoided cost is shown on its own. Cash ROI does not rise when hiring is added, because hiring is cost avoidance.
-4. Note the allocation warning if the combined plan exceeds usable recovered FTEs. Contractors are filled first, then fully covered hires. Unallocated capacity is not cash.
+4. Note the allocation warning if the combined plan exceeds usable recovered FTEs. Contractors are filled first, then fully covered hires. Headline cash and hiring figures already use that feasible allocation; the warning names unmet demand, not an extra overstatement. Unallocated capacity is not cash.
 5. Read the sensitivity strip: adoption, working time saved, capture and licence price each move ±20%, with the actual clamped inputs shown.
-6. Use **Print / Save as PDF** for a one-page A4 executive report with scenario, date, currency, horizon, assumptions and limitations.
+6. Use **Print / Save as PDF** for a one-page A4 executive report with the decision headline, capacity status, cash bridge, labelled charts and ranked sensitivity.
 
 Independent check: with sufficient capacity, $90,000 total investment and $10,000 monthly contractor savings from month 4 through month 12 produce $90,000 savings, $0 net cash impact and 0% cash ROI.
 

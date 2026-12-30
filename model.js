@@ -148,6 +148,11 @@ function forecast(raw, months) {
   let hireShortfallMonths = 0
   let monthsExceedingCapacity = 0
   let maxHireShortfall = 0
+  let firstAffectedMonth = null
+  let peakFteShortfall = 0
+  let peakContractorShortfallFte = 0
+  let requestedCashSavings = 0
+  let requestedAvoidedCosts = 0
 
   for (let month = 1; month <= months; month++) {
     const active = p.team * p.adoption / 100 * Math.min(1, month / p.ramp)
@@ -165,8 +170,19 @@ function forecast(raw, months) {
     avoidedCosts += allocated.avoidedCosts
     contractorShortfallFteMonths += allocated.contractorShortfallFte
     hireShortfallMonths += allocated.hireShortfall
-    if (allocated.exceeds) monthsExceedingCapacity += 1
+    if (allocated.exceeds) {
+      monthsExceedingCapacity += 1
+      if (firstAffectedMonth === null) firstAffectedMonth = month
+    }
     maxHireShortfall = Math.max(maxHireShortfall, allocated.hireShortfall)
+    peakContractorShortfallFte = Math.max(peakContractorShortfallFte, allocated.contractorShortfallFte)
+    peakFteShortfall = Math.max(peakFteShortfall, allocated.contractorShortfallFte + allocated.hireShortfall)
+    if (p.contractors && month >= p.contractorStart) {
+      requestedCashSavings += allocated.reducibleSpend
+    }
+    if (p.hiring && month >= p.hireStart) {
+      requestedAvoidedCosts += p.plannedHires * p.hireAnnualCost / 12
+    }
     series.push({
       cost,
       value,
@@ -247,6 +263,20 @@ function forecast(raw, months) {
       contractorShortfallFteMonths,
       hireShortfallMonths,
       maxHireShortfall,
+      firstAffectedMonth,
+      peakFteShortfall,
+      peakContractorShortfallFte,
+      requestedCashSavings: cashSavingsModelled ? requestedCashSavings : null,
+      requestedAvoidedCosts: hiringModelled ? requestedAvoidedCosts : null,
+      feasibleCashSavings: cashSavingsModelled ? cashSavings : null,
+      feasibleAvoidedCosts: hiringModelled ? avoidedCosts : null,
+      affectedBenefit: monthsExceedingCapacity === 0
+        ? null
+        : (contractorShortfallFteMonths > 1e-9 && hireShortfallMonths > 0
+          ? 'contractor savings and avoided hiring'
+          : contractorShortfallFteMonths > 1e-9
+            ? 'contractor savings'
+            : 'avoided hiring'),
       unallocatedFteMonths: series.slice(1).reduce((sum, row) => sum + row.unallocated, 0)
     },
     inputs: p

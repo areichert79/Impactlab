@@ -82,18 +82,31 @@ details.advanced summary{cursor:pointer;color:var(--mint);font-weight:600;font-s
 @media(max-width:760px){#live{display:block;order:1;position:sticky;top:0;z-index:1;background:#193b39;color:var(--mint);padding:12px;font-weight:600;text-align:center;border-radius:9px}#controls{order:3}details.advanced{order:4}aside>.row{order:2}}
 @media print{
   @page{size:A4;margin:8mm}
-  html,body{background:#fff;color:#111;font-size:10px;width:auto}
+  html,body{background:#fff;color:#122033;font:10.5pt/1.32 "Liberation Sans",system-ui,sans-serif;width:auto}
   header,main,dialog{display:none !important}
-  #report{display:block !important;width:100%;max-width:194mm;padding:0;border:0;background:#fff;color:#111;overflow:visible}
-  #report h1{font-size:16px;margin:0 0 3px;color:#111}
-  #report h2{font-size:11px;margin:6px 0 3px;color:#111}
-  #report p,#report li,#report td,#report th{color:#222}
-  #report .meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:6px;color:#333}
-  #report table{width:100%;min-width:0;margin-top:3px;font-size:9px}
-  #report th,#report td{border-top:1px solid #ccc;padding:2px 3px;text-align:right;color:#111;white-space:normal}
-  #report th:first-child,#report td:first-child{text-align:left}
-  #report .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
-  #report .box{border:1px solid #ccc;padding:5px}
-  #report .box strong{display:block;font-size:13px;color:#111}
-  #report .limit{font-size:9px;line-height:1.3}
+  #report{display:block !important;width:100%;max-width:190mm;padding:0;border:0;background:#fff;color:#122033;overflow:visible}
+  #report .rpt-head{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px}
+  #report .rpt-head div{display:flex;align-items:center;gap:8px}
+  #report .rpt-head strong{font-size:13pt;letter-spacing:-.3px;color:#122033}
+  #report .fiction{border:1px solid #0f766e;color:#0f766e;padding:2px 8px;font-size:9pt;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+  #report h1{font-size:14pt;line-height:1.22;margin:0 0 3px;color:#122033;letter-spacing:-.3px}
+  #report h2{font-size:10.5pt;margin:0 0 3px;color:#122033}
+  #report p,#report li,#report span,#report b{color:#122033}
+  #report .meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 7px;color:#122033;font-size:10pt}
+  #report .status{border:1.5px solid #122033;padding:6px 8px;margin:0 0 7px}
+  #report .status b{display:block;font-size:11pt;margin-bottom:1px}
+  #report .status span{display:block;font-size:10pt;line-height:1.3}
+  #report .status.warn{border-color:#9a3412}
+  #report .status.ok{border-color:#0f766e}
+  #report .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 7px}
+  #report .kpis div{border-top:2px solid #0f766e;padding-top:3px}
+  #report .kpis span{display:block;font-size:9pt}
+  #report .kpis strong{display:block;font-size:13pt;letter-spacing:-.3px;color:#122033}
+  #report .bridge{display:flex;flex-wrap:wrap;gap:4px 12px;border:1px solid #122033;padding:6px 8px;margin:0 0 7px;font-size:10.5pt}
+  #report .split{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 7px}
+  #report .split p{margin:0 0 1px;font-size:10.5pt}
+  #report .report-chart{display:block;width:100%;margin:1px 0 3px}
+  #report .note,#report .assume,#report .limit{font-size:10pt;line-height:1.32;margin:0 0 5px}
+  #report .points{margin:3px 0 7px;padding-left:18px}
+  #report .points li{margin:0 0 3px;font-size:10.5pt}
 }
