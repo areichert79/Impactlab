@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict')
+const forecast=require('./model')
+const base={team:100,salary:150000,price:50,setup:30000,adoption:75,ramp:6,gain:10,capture:60}
+const f=forecast(base,12)
+assert.equal(f.cost,90000)
+assert.equal(f.value,534375)
+assert.equal(f.payback,3)
+assert.equal(f.net,444375)
+assert.equal(f.roi,493.75)
+assert.equal(forecast({...base,adoption:0},12).roi,-100)
+assert.equal(forecast({...base,price:0,setup:0},12).roi,null)
+assert.equal(forecast({...base,capture:0},36).payback,null)
+assert.equal(forecast(base,36).series[12].value,f.value)

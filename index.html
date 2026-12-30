@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ImpactLab · AI Engineering ROI</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><nav><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#54e5bc" d="M0 28 9 9h6L6 28zm10 0L22 3h6L16 28zm10 0 7-15 4 8-3 7z"/></svg>ImpactLab <small>Demo data</small><button id="method">How it works ↗</button></nav></header>
+<main>
+<div class="heading"><div><h1>AI engineering ROI</h1><p>Explore the value of rolling out AI coding tools across your team.</p></div>
+<div class="switch" id="presets"><button>Conservative</button><button>Expected</button><button>Optimistic</button></div></div>
+<div class="grid">
+<aside><div id="live"></div><div class="row"><h2>Assumptions</h2><button id="reset">↺ Reset</button></div><div id="controls"></div></aside>
+<section>
+<div class="row"><h2>Projected impact</h2><div class="switch" id="period"><button>12 mo</button><button>24 mo</button><button>36 mo</button></div></div>
+<div id="metrics" aria-live="polite"></div>
+<article>
+<div class="row"><h2>Cumulative value vs. cost</h2><div class="legend"><span>Capacity value</span><span>Investment</span></div></div>
+<div id="chart"></div>
+<div id="detail"></div>
+</article>
+<div id="insight"></div>
+</section></div>
+<footer>Illustrative scenarios in USD. Capacity value estimates the worth of time put to use elsewhere. It does not imply payroll savings.</footer>
+</main>
+<dialog><form method="dialog"><button aria-label="Close">✕</button></form><h2>How the model works</h2>
+<p>All presets use fictional figures. They are examples, not performance benchmarks.</p>
+<b>Capacity value</b><p>Active users increase in equal monthly steps until they reach target adoption. For each month, we multiply active users by the share of working time saved, the share reinvested in useful work and annual cost per engineer divided by 12.</p>
+<b>Investment</b><p>Onboarding is paid upfront. Every engineer gets a paid licence from month one, including inactive users.</p>
+<b>Return and break-even</b><p>Net value equals cumulative capacity value less investment. ROI divides net value by investment. Break-even shows the first month when positive cumulative value covers costs. FTE expresses average capacity in full-time equivalents.</p>
+<p>Use time saved after review and rework. The model excludes financing, tax and changes in headcount or salaries.</p></dialog>
+<script src="model.js"></script><script src="app.js"></script>
+</body></html>
