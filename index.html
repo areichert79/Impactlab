@@ -7,34 +7,65 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><nav><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#54e5bc" d="M0 28 9 9h6L6 28zm10 0L22 3h6L16 28zm10 0 7-15 4 8-3 7z"/></svg>ImpactLab <small>Demo data</small><button id="method">How it works ↗</button></nav></header>
+<header><nav><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#54e5bc" d="M0 28 9 9h6L6 28zm10 0L22 3h6L16 28zm10 0 7-15 4 8-3 7z"/></svg>ImpactLab <small>Demo data</small><button id="method">How it works ↗</button><button id="printBtn" class="ghost">Print / Save as PDF</button></nav></header>
 <main>
-<div class="heading"><div><h1>AI engineering capacity</h1><p>Separate productivity gain, recovered engineering capacity, and cash impact for an AI coding rollout.</p></div>
+<div class="heading"><div><h1>AI engineering capacity</h1><p>Separate productivity gain, recovered engineering capacity, projected cash savings, and avoided future costs.</p></div>
 <div class="switch" id="presets"><button>Conservative</button><button>Expected</button><button>Optimistic</button><button id="custom" type="button">Custom</button></div></div>
 <div class="grid">
-<aside><div id="live"></div><div class="row"><h2>Assumptions</h2><button id="reset">↺ Reset</button></div><div id="controls"></div></aside>
+<aside>
+  <div id="live"></div>
+  <div class="row"><h2>Assumptions</h2><button id="reset">↺ Reset</button></div>
+  <div id="controls"></div>
+  <details class="advanced"><summary>Investment extras</summary>
+    <p class="hint">Setup is the existing onboarding budget. Additional cash onboarding is charged once, separately. Usage is a monthly cash cost.</p>
+    <div id="costExtras"></div>
+  </details>
+  <details class="advanced"><summary>Training and quality</summary>
+    <p class="hint">Working time saved is a share of <b>total working time</b> after ordinary review, not a coding-speed claim. Training FTE-months and extra rework reduce usable capacity. They are not charged again as cash.</p>
+    <div id="capacityExtras"></div>
+  </details>
+  <details class="advanced" id="cashPlan"><summary>Cash realization plan</summary>
+    <p class="hint">Default is no plan. Cash savings, cash ROI and cash payback stay not estimated until contractor reduction is modelled. Avoided hiring is reported separately and is not cash.</p>
+    <label class="toggle"><input type="checkbox" id="contractors"> Model contractor reduction</label>
+    <div id="contractorFields" hidden></div>
+    <label class="toggle"><input type="checkbox" id="hiring"> Model avoided hiring</label>
+    <div id="hiringFields" hidden></div>
+    <p class="hint">Each month’s usable recovered FTEs are allocated once: contractor reduction first, then fully covered hires. Unallocated capacity is not counted as cash.</p>
+  </details>
+</aside>
 <section>
 <div class="row"><h2>Projected impact</h2><div class="actions"><div class="switch" id="period"><button>12 mo</button><button>24 mo</button><button>36 mo</button></div><button id="pin" class="ghost">Pin scenario</button><button id="clearPin" class="ghost" hidden>Clear pin</button></div></div>
 <p id="caveat">Cash impact is <b>Not estimated</b>. Recovered capacity is priced engineering time, not financial savings or payroll savings. Break-even is a capacity crossover within the chosen horizon, not cash payback.</p>
+<div id="warning" hidden></div>
 <div id="concepts"></div>
 <div id="metrics" aria-live="polite"></div>
+<div id="cashMetrics"></div>
+<div id="investment"></div>
 <div id="horizons"></div>
 <div id="compare" hidden></div>
+<div id="sensitivity"></div>
 <article>
 <div class="row"><h2>Cumulative capacity value vs. cash investment</h2><div class="legend"><span>Capacity value</span><span>Cash investment</span></div></div>
 <div id="chart"></div>
 <div id="detail"></div>
 </article>
 <div id="insight"></div>
+<div id="summary"></div>
 </section></div>
-<footer>Illustrative scenarios in USD. Capacity value estimates the worth of time put to use elsewhere. It does not imply payroll savings. Cash impact stays not estimated until a realization path is chosen.</footer>
+<footer>Illustrative scenarios in USD. Capacity value estimates the worth of time put to use elsewhere. Projected cash savings appear only when a contractor plan is modelled. Avoided hiring is cost avoidance, not cash received. Figures are projections, not booked savings.</footer>
 </main>
+<article id="report" aria-hidden="true"></article>
 <dialog><form method="dialog"><button aria-label="Close">✕</button></form><h2>How the model works</h2>
-<p>All presets use fictional figures. They are examples, not performance benchmarks.</p>
-<b>Productivity gain</b><p>Working time saved is a share of total working time after review and rework. Gross time saved is that share applied to active users during the ramp.</p>
-<b>Recovered capacity</b><p>Active users increase in equal monthly steps until they reach target adoption. Recovered capacity is gross time saved multiplied by the share put to use. Average FTE is that recovered capacity over the chosen horizon. Run-rate FTE is the recovered capacity after adoption reaches its target.</p>
-<b>Priced capacity and cash investment</b><p>Capacity value prices recovered engineer-months at annual cost per engineer divided by 12. Onboarding is paid upfront. Every engineer gets a paid licence from month one, including inactive users. Cash impact is not estimated: the model has no path from recovered hours to payroll, contractor, hiring, or revenue results.</p>
-<b>Capacity return and break-even</b><p>Net capacity value equals cumulative priced capacity less cash investment. Capacity return divides that net figure by investment. It is not a financial ROI. Break-even is the first month within the chosen horizon when positive cumulative capacity value covers cumulative cash cost. That crossover is not cash payback. A longer horizon can raise the cumulative ratio without changing the steady-state assumptions.</p>
-<p>Use time saved after review and rework. The model excludes financing, tax and changes in headcount or salaries.</p></dialog>
+<p>All presets use fictional figures. They are examples, not performance benchmarks. Every result on this page is a projection.</p>
+<b>Productivity gain</b><p>Working time saved is a share of total working time after ordinary review and rework. It is not a share of coding time only. Gross time saved applies that share to active users during the ramp. If a vendor claim is a coding-speed percentage, convert it to total working time before entering it here.</p>
+<b>Recovered and usable capacity</b><p>Active users increase in equal monthly steps until they reach target adoption. Recovered capacity is gross time saved multiplied by the share put to use. Usable capacity then subtracts training FTE-months, spread evenly across the ramp, and extra quality or rework time as a share of total working time for active users. Those hours reduce capacity once. They are not also added to cash cost. Average FTE is usable recovered capacity over the chosen horizon. Run-rate FTE is usable capacity after adoption reaches its target.</p>
+<b>Capacity value and cash investment</b><p>Annual cost per engineer is treated as fully loaded and is used only to value usable capacity: usable FTE × annual cost / 12. Cash investment is the existing onboarding budget, plus any additional cash onboarding charged once, plus all-seat licences, plus monthly usage cost. The existing onboarding budget is not charged twice.</p>
+<b>Cash savings</b><p>Contractor reduction is the cash-savings path. From the first effective month, allocated contractor FTEs are multiplied by the monthly cash cost per FTE. Monthly savings are capped at current monthly contractor spend and at reducible FTEs × monthly cash cost. Zero is a valid explicit estimate. Net cash impact equals cumulative contractor savings minus cumulative cash investment. Cash ROI equals that net cash impact divided by cumulative cash investment, times 100. If investment is zero, cash ROI is N/A. Cash payback is the first month cumulative contractor savings cover positive cumulative cash investment, or “Not reached within horizon”. Capacity break-even stays separate.</p>
+<b>Avoided hiring</b><p>From the planned start month, only fully covered hires count. A hire is covered when one remaining usable FTE is available that month. Avoided cost equals covered hires × annual incremental cash cost per hire / 12. This is cost avoidance, not cash savings, and it is never added to cash ROI.</p>
+<b>Allocation</b><p>Each month’s usable recovered FTEs are allocated once. Contractor reduction is filled first, then avoided hires. If the plan exceeds capacity, the shortfall is shown and unallocated capacity is not treated as cash. The monetary value of capacity is never added to cash savings or avoided costs.</p>
+<b>Sensitivity</b><p>Adoption, productivity gain, capture and licence price are varied one at a time by ±20% relative to the current case, then clamped to the valid range of each input. The table shows the actual inputs used and the effect on net capacity value, cash ROI where cash savings are modelled, and avoided costs where hiring is modelled.</p>
+<b>Capacity return and break-even</b><p>Net capacity value equals cumulative priced usable capacity less cash investment. Capacity return divides that net figure by investment. It is not a financial ROI. Break-even is the first month within the chosen horizon when positive cumulative capacity value covers cumulative cash cost.</p>
+<p>The model excludes financing, tax, inflation and revenue. Presets remain fictional demo data.</p></dialog>
 <script src="model.js"></script><script src="app.js"></script>
-</body></html>
+</body>
+</html>
